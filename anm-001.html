@@ -1694,35 +1694,88 @@
   </footer>
 
   <script>
-  /* ANM-001 IMAGE GALLERY */
+  /* ANM-001 IMAGE GALLERY — load on intent, cache after first view */
   const mainProductImage = document.getElementById('product-main-image');
   const galleryCaption = document.getElementById('gallery-caption');
   const galleryButtons = document.querySelectorAll('[data-gallery-src]');
+  const galleryImageCache = new Map();
+
+  function prepareGalleryImage(src) {
+    if (!src) return Promise.reject(new Error('Missing gallery image'));
+    if (galleryImageCache.has(src)) return galleryImageCache.get(src);
+
+    const request = new Promise((resolve, reject) => {
+      const image = new Image();
+      image.decoding = 'async';
+      image.fetchPriority = 'high';
+      image.onload = async () => {
+        try {
+          if (typeof image.decode === 'function') await image.decode();
+        } catch (error) {
+          /* The loaded image remains usable if decode() is unsupported. */
+        }
+        resolve(image);
+      };
+      image.onerror = () => {
+        galleryImageCache.delete(src);
+        reject(new Error('Gallery image could not be loaded'));
+      };
+      image.src = src;
+    });
+
+    galleryImageCache.set(src, request);
+    return request;
+  }
 
   galleryButtons.forEach((button) => {
     const imageSrc = button.dataset.gallerySrc || '';
-    const isConfigured = imageSrc && !imageSrc.startsWith('__');
-
-    if (!isConfigured) {
+    if (!imageSrc || imageSrc.startsWith('__')) {
       button.disabled = true;
       return;
     }
 
-    button.addEventListener('click', () => {
-      mainProductImage.src = imageSrc;
-      mainProductImage.alt = button.dataset.galleryAlt || 'ANM-001 Core Tee';
-      galleryCaption.textContent = button.textContent.trim() + ' / ANM-001';
+    /* Desktop hover/focus and mobile touch begin loading before the click. */
+    ['pointerenter', 'pointerdown', 'focus'].forEach((eventName) => {
+      button.addEventListener(eventName, () => {
+        prepareGalleryImage(imageSrc).catch(() => {});
+      }, { passive: true });
+    });
 
+    button.addEventListener('click', async () => {
       galleryButtons.forEach((item) => {
         const active = item === button;
         item.classList.toggle('is-active', active);
         item.setAttribute('aria-pressed', String(active));
       });
+
+      galleryCaption.textContent = 'LOADING / ' + button.textContent.trim() + '…';
+      button.setAttribute('aria-busy', 'true');
+
+      try {
+        const loadedImage = await prepareGalleryImage(imageSrc);
+        mainProductImage.src = loadedImage.src;
+        mainProductImage.alt = button.dataset.galleryAlt || 'ANM-001 Core Tee';
+        galleryCaption.textContent = button.textContent.trim() + ' / ANM-001';
+      } catch (error) {
+        galleryCaption.textContent = 'IMAGE UNAVAILABLE — PLEASE TRY AGAIN';
+      } finally {
+        button.removeAttribute('aria-busy');
+      }
     });
   });
 
   /* MARKET-SPECIFIC CART */
-  let activeMarket = localStorage.getItem('anomalyMarket') === 'zambia' ? 'zambia' : 'international';
+  function readStorage(key, fallback = null) {
+    try { return localStorage.getItem(key) ?? fallback; }
+    catch (error) { return fallback; }
+  }
+
+  function writeStorage(key, value) {
+    try { localStorage.setItem(key, value); return true; }
+    catch (error) { return false; }
+  }
+
+  let activeMarket = readStorage('anomalyMarket') === 'zambia' ? 'zambia' : 'international';
   const marketButtons = document.querySelectorAll('[data-market]');
   const marketNote = document.getElementById('product-market-note');
   const fulfilmentNote = document.getElementById('fulfilment-note');
@@ -1763,7 +1816,7 @@
 
   window.addEventListener('storage', (event) => {
     if (event.key === 'anomalyCart' || event.key === 'anomalyCartZambia' || event.key === 'anomalyMarket') {
-      activeMarket = localStorage.getItem('anomalyMarket') === 'zambia' ? 'zambia' : 'international';
+      activeMarket = readStorage('anomalyMarket') === 'zambia' ? 'zambia' : 'international';
       applyProductMarket();
     }
   });
@@ -1799,9 +1852,16 @@
     }
   });
 
-  window.matchMedia('(min-width: 701px)').addEventListener('change', (event) => {
-    if (event.matches) closeMenu();
-  });
+  const desktopMenuQuery = window.matchMedia('(min-width: 701px)');
+  if (typeof desktopMenuQuery.addEventListener === 'function') {
+    desktopMenuQuery.addEventListener('change', (event) => {
+      if (event.matches) closeMenu();
+    });
+  } else if (typeof desktopMenuQuery.addListener === 'function') {
+    desktopMenuQuery.addListener((event) => {
+      if (event.matches) closeMenu();
+    });
+  }
 
       /* =========================
      PRODUCT / CART
@@ -1850,7 +1910,7 @@
   marketButtons.forEach((button) => {
     button.addEventListener('click', () => {
       activeMarket = button.dataset.market;
-      localStorage.setItem('anomalyMarket', activeMarket);
+      writeStorage('anomalyMarket', activeMarket);
       applyProductMarket();
       purchaseMessage.textContent = '';
     });
@@ -1927,7 +1987,10 @@
       });
     }
 
-    localStorage.setItem(cartKey, JSON.stringify(cart));
+    if (!writeStorage(cartKey, JSON.stringify(cart))) {
+      purchaseMessage.textContent = 'CART STORAGE IS UNAVAILABLE IN THIS BROWSER.';
+      return;
+    }
     window.dispatchEvent(new Event('anomaly-cart-updated'));
     updateCartCount();
 
