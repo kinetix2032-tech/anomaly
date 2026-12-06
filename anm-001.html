@@ -1707,17 +1707,13 @@
 
     const image = new Image();
     image.decoding = 'async';
-    image.src = src;
     const request = new Promise((resolve, reject) => {
-      if (image.complete) {
-        image.naturalWidth > 0 ? resolve(image) : reject(new Error('Image unavailable'));
-        return;
-      }
       image.onload = () => resolve(image);
       image.onerror = () => {
         galleryPreloads.delete(src);
         reject(new Error('Image unavailable'));
       };
+      image.src = src;
     });
     galleryPreloads.set(src, request);
     return request;
