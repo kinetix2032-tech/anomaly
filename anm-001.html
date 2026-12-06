@@ -1694,36 +1694,32 @@
   </footer>
 
   <script>
-  /* ANM-001 IMAGE GALLERY — load on intent, cache after first view */
+  /* ANM-001 IMAGE GALLERY — immediate selection, intent preloading, race-safe */
   const mainProductImage = document.getElementById('product-main-image');
   const galleryCaption = document.getElementById('gallery-caption');
   const galleryButtons = document.querySelectorAll('[data-gallery-src]');
-  const galleryImageCache = new Map();
+  const galleryPreloads = new Map();
+  let gallerySelection = 0;
 
-  function prepareGalleryImage(src) {
-    if (!src) return Promise.reject(new Error('Missing gallery image'));
-    if (galleryImageCache.has(src)) return galleryImageCache.get(src);
+  function preloadGalleryImage(src) {
+    if (!src || src.startsWith('__')) return;
+    if (galleryPreloads.has(src)) return galleryPreloads.get(src);
 
+    const image = new Image();
+    image.decoding = 'async';
+    image.src = src;
     const request = new Promise((resolve, reject) => {
-      const image = new Image();
-      image.decoding = 'async';
-      image.fetchPriority = 'high';
-      image.onload = async () => {
-        try {
-          if (typeof image.decode === 'function') await image.decode();
-        } catch (error) {
-          /* The loaded image remains usable if decode() is unsupported. */
-        }
-        resolve(image);
-      };
+      if (image.complete) {
+        image.naturalWidth > 0 ? resolve(image) : reject(new Error('Image unavailable'));
+        return;
+      }
+      image.onload = () => resolve(image);
       image.onerror = () => {
-        galleryImageCache.delete(src);
-        reject(new Error('Gallery image could not be loaded'));
+        galleryPreloads.delete(src);
+        reject(new Error('Image unavailable'));
       };
-      image.src = src;
     });
-
-    galleryImageCache.set(src, request);
+    galleryPreloads.set(src, request);
     return request;
   }
 
@@ -1734,33 +1730,34 @@
       return;
     }
 
-    /* Desktop hover/focus and mobile touch begin loading before the click. */
+    /* Begin fetching on hover, keyboard focus or the first touch. */
     ['pointerenter', 'pointerdown', 'focus'].forEach((eventName) => {
       button.addEventListener(eventName, () => {
-        prepareGalleryImage(imageSrc).catch(() => {});
+        preloadGalleryImage(imageSrc).catch(() => {});
       }, { passive: true });
     });
 
-    button.addEventListener('click', async () => {
+    button.addEventListener('click', () => {
+      const selection = ++gallerySelection;
+
       galleryButtons.forEach((item) => {
         const active = item === button;
         item.classList.toggle('is-active', active);
         item.setAttribute('aria-pressed', String(active));
+        item.removeAttribute('aria-busy');
       });
 
-      galleryCaption.textContent = 'LOADING / ' + button.textContent.trim() + '…';
-      button.setAttribute('aria-busy', 'true');
+      /* Update the main image source immediately; the browser handles the fetch. */
+      mainProductImage.alt = button.dataset.galleryAlt || 'ANM-001 Core Tee';
+      mainProductImage.fetchPriority = 'high';
+      mainProductImage.src = imageSrc;
+      galleryCaption.textContent = button.textContent.trim() + ' / ANM-001';
 
-      try {
-        const loadedImage = await prepareGalleryImage(imageSrc);
-        mainProductImage.src = loadedImage.src;
-        mainProductImage.alt = button.dataset.galleryAlt || 'ANM-001 Core Tee';
-        galleryCaption.textContent = button.textContent.trim() + ' / ANM-001';
-      } catch (error) {
-        galleryCaption.textContent = 'IMAGE UNAVAILABLE — PLEASE TRY AGAIN';
-      } finally {
-        button.removeAttribute('aria-busy');
-      }
+      mainProductImage.onerror = () => {
+        if (selection === gallerySelection) {
+          galleryCaption.textContent = 'IMAGE UNAVAILABLE — PLEASE TRY AGAIN';
+        }
+      };
     });
   });
 
