@@ -197,6 +197,19 @@
       outline-color: #8798ad;
     }
 
+    .product-market-option:hover:not([aria-pressed="true"]),
+    .size-option:hover:not(.selected),
+    .quantity-control button:hover:not(:disabled) {
+      border-color: #64758a;
+      background: #202c3b;
+      color: #f1f1ed;
+    }
+
+    .quantity-control button:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+
     .product-visual:hover img {
       transform: scale(1.025);
     }
