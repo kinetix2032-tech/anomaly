@@ -1944,7 +1944,7 @@
   let selectedVariant = null;
   let quantity = 1;
 
-  function applyProductMarket(market = readStorage('anomalyMarket') === 'zambia' ? 'zambia' : 'international') {
+  function applyProductMarket(market = activeMarket) {
     activeMarket = market === 'zambia' ? 'zambia' : 'international';
     marketButtons.forEach((button) => {
       button.setAttribute('aria-pressed', String(button.dataset.market === activeMarket));
