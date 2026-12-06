@@ -181,10 +181,20 @@
       width: 100%;
       height: 100%;
       object-fit: contain;
-
       display: block;
+      transition: transform 0.45s ease, opacity 0.2s ease;
+    }
 
-      transition: transform 0.6s ease;
+    .product-visual img.is-loading {
+      opacity: 0.72;
+    }
+
+    .gallery-thumb:focus-visible,
+    .product-market-option:focus-visible,
+    .size-option:focus-visible,
+    .quantity-control button:focus-visible,
+    .add-to-cart:focus-visible {
+      outline-color: #8798ad;
     }
 
     .product-visual:hover img {
@@ -217,13 +227,15 @@
     }
 
     .gallery-thumb:hover:not(:disabled),
+    .gallery-thumb:focus-visible,
     .gallery-thumb.is-active {
-      border-color: #e5e5e5;
+      border-color: #64758a;
       color: #f1f1ed;
+      background: #202c3b;
     }
 
     .gallery-thumb.is-active {
-      background: #1a1c20;
+      box-shadow: inset 0 -2px 0 #aab8c8;
     }
 
     .gallery-thumb:disabled {
@@ -1437,9 +1449,9 @@
     SELECT SIZE
   </div>
 
-  <div class="size-grid" id="size-grid">
+  <div class="size-grid" id="size-grid" role="group" aria-label="Choose a T-shirt size">
 
-    <button type="button" class="size-option" data-size="S" data-variant-id="5526097392" data-price="35.00">S</button>
+    <button type="button" class="size-option" aria-pressed="false" data-size="S" data-variant-id="5526097392" data-price="35.00">S</button>
     <button type="button" class="size-option" data-size="M" data-variant-id="5526097393" data-price="35.00">M</button>
     <button type="button" class="size-option" data-size="L" data-variant-id="5526097394" data-price="35.00">L</button>
     <button type="button" class="size-option" data-size="XL" data-variant-id="5526097395" data-price="35.00">XL</button>
@@ -1453,7 +1465,7 @@
   <div class="purchase-row">
 
     <div class="quantity-control">
-      <button type="button" id="quantity-minus" aria-label="Decrease quantity">−</button>
+      <button type="button" id="quantity-minus" aria-label="Decrease quantity" disabled>−</button>
       <span id="quantity">1</span>
       <button type="button" id="quantity-plus" aria-label="Increase quantity">+</button>
     </div>
@@ -1464,7 +1476,7 @@
 
   </div>
 
-  <div class="purchase-message" id="purchase-message" aria-live="polite"></div>
+  <p class="purchase-message" id="purchase-message" role="status" aria-live="polite"></p>
   <p class="purchase-transparency" id="purchase-transparency">Adding to cart does not place an order. International checkout is not yet connected.</p>
 
 </div>
@@ -1745,12 +1757,19 @@
 
       /* Update the main image source immediately; the browser handles the fetch. */
       mainProductImage.alt = button.dataset.galleryAlt || 'ANM-001 Core Tee';
+      mainProductImage.classList.add('is-loading');
       mainProductImage.fetchPriority = 'high';
       mainProductImage.src = imageSrc;
       galleryCaption.textContent = button.textContent.trim() + ' / ANM-001';
 
+      mainProductImage.onload = () => {
+        if (selection === gallerySelection) {
+          mainProductImage.classList.remove('is-loading');
+        }
+      };
       mainProductImage.onerror = () => {
         if (selection === gallerySelection) {
+          mainProductImage.classList.remove('is-loading');
           galleryCaption.textContent = 'IMAGE UNAVAILABLE — PLEASE TRY AGAIN';
         }
       };
@@ -1787,8 +1806,8 @@
     let cart = [];
 
     try {
-      const saved = JSON.parse(localStorage.getItem(activeCartKey()) || '[]');
-      if (Array.isArray(saved)) cart = saved;
+      const saved = JSON.parse(readStorage(activeCartKey(), '[]'));
+      if (Array.isArray(saved)) cart = saved.filter((item) => item && typeof item === 'object' && !Array.isArray(item));
     } catch (error) {
       cart = [];
     }
@@ -1821,29 +1840,32 @@
   const mobileMenu = document.querySelector('.mobile-menu');
 
   const closeMenu = () => {
+    if (!mobileMenu || !menuToggle) return;
     mobileMenu.classList.remove('active');
     menuToggle.setAttribute('aria-expanded', 'false');
     menuToggle.setAttribute('aria-label', 'Open navigation');
     document.body.classList.remove('menu-open');
   };
 
-  menuToggle.addEventListener('click', () => {
-    const isOpen = mobileMenu.classList.toggle('active');
-    menuToggle.setAttribute('aria-expanded', String(isOpen));
-    menuToggle.setAttribute('aria-label', isOpen ? 'Close navigation' : 'Open navigation');
-    document.body.classList.toggle('menu-open', isOpen);
-  });
+  if (menuToggle && mobileMenu) {
+    menuToggle.addEventListener('click', () => {
+      const isOpen = mobileMenu.classList.toggle('active');
+      menuToggle.setAttribute('aria-expanded', String(isOpen));
+      menuToggle.setAttribute('aria-label', isOpen ? 'Close navigation' : 'Open navigation');
+      document.body.classList.toggle('menu-open', isOpen);
+    });
 
-  document.querySelectorAll('.mobile-menu a').forEach((link) => {
-    link.addEventListener('click', closeMenu);
-  });
+    document.querySelectorAll('.mobile-menu a').forEach((link) => {
+      link.addEventListener('click', closeMenu);
+    });
 
-  document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && mobileMenu.classList.contains('active')) {
-      closeMenu();
-      menuToggle.focus();
-    }
-  });
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && mobileMenu.classList.contains('active')) {
+        closeMenu();
+        menuToggle.focus();
+      }
+    });
+  }
 
   const desktopMenuQuery = window.matchMedia('(min-width: 701px)');
   if (typeof desktopMenuQuery.addEventListener === 'function') {
@@ -1872,7 +1894,7 @@
   let quantity = 1;
 
   function applyProductMarket() {
-    activeMarket = localStorage.getItem('anomalyMarket') === 'zambia' ? 'zambia' : 'international';
+    activeMarket = readStorage('anomalyMarket') === 'zambia' ? 'zambia' : 'international';
     marketButtons.forEach((button) => {
       button.setAttribute('aria-pressed', String(button.dataset.market === activeMarket));
     });
@@ -1920,6 +1942,9 @@
       });
 
       option.classList.add('selected');
+      sizeOptions.forEach((item) => {
+        item.setAttribute('aria-pressed', String(item === option));
+      });
 
       selectedVariant = {
         id: option.dataset.variantId,
@@ -1932,15 +1957,23 @@
     });
   });
 
+  function updateQuantityControls() {
+    quantityDisplay.textContent = String(quantity);
+    quantityMinus.disabled = quantity <= 1;
+    quantityPlus.disabled = quantity >= 10;
+  }
+
   quantityMinus.addEventListener('click', () => {
     quantity = Math.max(1, quantity - 1);
-    quantityDisplay.textContent = quantity;
+    updateQuantityControls();
   });
 
   quantityPlus.addEventListener('click', () => {
     quantity = Math.min(10, quantity + 1);
-    quantityDisplay.textContent = quantity;
+    updateQuantityControls();
   });
+
+  updateQuantityControls();
 
   addToCartButton.addEventListener('click', () => {
 
@@ -1953,21 +1986,27 @@
     const cartKey = activeCartKey();
 
     try {
-      const savedCart = JSON.parse(localStorage.getItem(cartKey) || '[]');
-      if (Array.isArray(savedCart)) cart = savedCart;
+      const savedCart = JSON.parse(readStorage(cartKey, '[]'));
+      if (Array.isArray(savedCart)) {
+        cart = savedCart.filter((item) => item && typeof item === 'object' && !Array.isArray(item));
+      }
     } catch (error) {
       cart = [];
     }
 
     const existingItem = cart.find(
-      (item) => item.variantId === selectedVariant.id
+      (item) => item.variantId === selectedVariant.id && item.productId === 476463917
     );
 
     // Zambia prices are intentionally zero until local pricing is approved.
     const itemPrice = activeMarket === 'zambia' ? 0 : selectedVariant.price;
 
     if (existingItem) {
-      existingItem.quantity = Math.min(10, existingItem.quantity + quantity);
+      const savedQuantity = Number(existingItem.quantity);
+      const safeQuantity = Number.isFinite(savedQuantity)
+        ? Math.min(10, Math.max(0, Math.floor(savedQuantity)))
+        : 0;
+      existingItem.quantity = Math.min(10, safeQuantity + quantity);
       existingItem.price = itemPrice;
     } else {
       cart.push({
