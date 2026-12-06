@@ -1035,11 +1035,10 @@
   /* MARKET-AWARE CART COUNT */
   function updateCartCount() {
     let cart = [];
-    const cartKey = localStorage.getItem('anomalyMarket') === 'zambia'
-      ? 'anomalyCartZambia'
-      : 'anomalyCart';
-
     try {
+      const cartKey = localStorage.getItem('anomalyMarket') === 'zambia'
+        ? 'anomalyCartZambia'
+        : 'anomalyCart';
       const saved = JSON.parse(localStorage.getItem(cartKey) || '[]');
       if (Array.isArray(saved)) cart = saved;
     } catch (error) {
