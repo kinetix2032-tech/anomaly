@@ -1789,6 +1789,44 @@
     });
   });
 
+  const galleryRegion = document.querySelector('.product-gallery');
+  const productVisual = document.querySelector('.product-visual');
+  if (galleryRegion) {
+    galleryRegion.addEventListener('keydown', (event) => {
+      if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+      const buttons = Array.from(galleryButtons).filter((button) => !button.disabled);
+      const currentIndex = buttons.indexOf(document.activeElement);
+      if (currentIndex < 0 || !buttons.length) return;
+      event.preventDefault();
+      const direction = event.key === 'ArrowRight' ? 1 : -1;
+      const next = (currentIndex + direction + buttons.length) % buttons.length;
+      buttons[next].focus();
+      buttons[next].click();
+    });
+  }
+
+  if (productVisual) {
+    let touchStartX = 0;
+    let touchStartY = 0;
+    productVisual.addEventListener('touchstart', (event) => {
+      const touch = event.changedTouches && event.changedTouches[0];
+      if (!touch) return;
+      touchStartX = touch.clientX;
+      touchStartY = touch.clientY;
+    }, { passive: true });
+
+    productVisual.addEventListener('touchend', (event) => {
+      const touch = event.changedTouches && event.changedTouches[0];
+      if (!touch || Math.abs(touch.clientX - touchStartX) < 48) return;
+      if (Math.abs(touch.clientY - touchStartY) > Math.abs(touch.clientX - touchStartX)) return;
+      const buttons = Array.from(galleryButtons).filter((button) => !button.disabled);
+      const activeIndex = Math.max(0, buttons.findIndex((button) => button.classList.contains('is-active')));
+      const direction = touch.clientX < touchStartX ? 1 : -1;
+      const next = (activeIndex + direction + buttons.length) % buttons.length;
+      if (buttons[next]) buttons[next].click();
+    }, { passive: true });
+  }
+
   /* MARKET-SPECIFIC CART */
   function readStorage(key, fallback = null) {
     try { return localStorage.getItem(key) ?? fallback; }
@@ -1906,8 +1944,8 @@
   let selectedVariant = null;
   let quantity = 1;
 
-  function applyProductMarket() {
-    activeMarket = readStorage('anomalyMarket') === 'zambia' ? 'zambia' : 'international';
+  function applyProductMarket(market = readStorage('anomalyMarket') === 'zambia' ? 'zambia' : 'international') {
+    activeMarket = market === 'zambia' ? 'zambia' : 'international';
     marketButtons.forEach((button) => {
       button.setAttribute('aria-pressed', String(button.dataset.market === activeMarket));
     });
@@ -1939,7 +1977,7 @@
     button.addEventListener('click', () => {
       activeMarket = button.dataset.market;
       writeStorage('anomalyMarket', activeMarket);
-      applyProductMarket();
+      applyProductMarket(button.dataset.market);
       purchaseMessage.textContent = '';
     });
   });
@@ -2027,6 +2065,9 @@
         variantId: selectedVariant.id,
         productName: 'ANOMALY / CORE TEE',
         size: selectedVariant.size,
+        colour: activeMarket === 'international' ? 'Black' : '',
+        image: activeMarket === 'international' ? 'front.png' : 'use.png',
+        productCode: 'ANM-001 / DROP 001',
         price: itemPrice,
         quantity: quantity
       });
