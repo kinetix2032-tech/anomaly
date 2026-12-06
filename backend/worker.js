@@ -141,6 +141,14 @@ export default {
         }, 503);
       }
 
+      const contentType = (request.headers.get("Content-Type") || "")
+        .split(";")[0]
+        .trim()
+        .toLowerCase();
+      if (contentType !== "application/json") {
+        return jsonResponse(origin, { error: "A JSON request is required." }, 415);
+      }
+
       const declaredLength = Number(request.headers.get("Content-Length") || 0);
       if (declaredLength > 12000) {
         return jsonResponse(origin, { error: "Request is too large." }, 413);
@@ -148,9 +156,17 @@ export default {
 
       let body;
       try {
-        body = await request.json();
+        const rawBody = await request.text();
+        if (new TextEncoder().encode(rawBody).byteLength > 12000) {
+          return jsonResponse(origin, { error: "Request is too large." }, 413);
+        }
+        body = JSON.parse(rawBody);
       } catch {
         return jsonResponse(origin, { error: "A valid JSON request is required." }, 400);
+      }
+
+      if (!body || typeof body !== "object" || Array.isArray(body)) {
+        return jsonResponse(origin, { error: "A valid shipping request is required." }, 400);
       }
 
       const verified = await verifyTurnstile(
