@@ -179,7 +179,7 @@
       display: block;
       width: 100%;
       aspect-ratio: 1;
-      object-fit: cover;
+      object-fit: contain;
       background: #111216;
     }
 
@@ -228,17 +228,24 @@
     }
 
     .item-quantity button {
-      width: 34px;
+      width: 38px;
       height: 36px;
       border: none;
       background: transparent;
       color: #AAA;
       cursor: pointer;
       font-size: 16px;
+      transition: background .2s ease, color .2s ease;
     }
 
-    .item-quantity button:hover {
-      color: #FFF;
+    .item-quantity button:hover:not(:disabled) {
+      color: #E5E5E5;
+      background: #202C3B;
+    }
+
+    .item-quantity button:disabled {
+      opacity: .35;
+      cursor: not-allowed;
     }
 
     .item-quantity span {
@@ -274,6 +281,13 @@
     .order-summary {
       border: 1px solid #292929;
       padding: 28px;
+    }
+
+    @media (min-width: 851px) {
+      .order-summary {
+        position: sticky;
+        top: 24px;
+      }
     }
 
     .summary-title {
@@ -1627,7 +1641,13 @@
 
           const image = makeElement('img', 'cart-item-image');
           image.src = item.image || 'use.png';
-          image.alt = item.productName;
+          image.alt = item.productName + (item.colour ? ' / ' + item.colour : '');
+          image.loading = 'lazy';
+          image.decoding = 'async';
+          image.onerror = () => {
+            image.onerror = null;
+            image.src = 'use.png';
+          };
 
           const details = makeElement('div', 'cart-item-details');
 
@@ -1661,6 +1681,7 @@
 
           const decrease = makeElement('button', '', '−');
           decrease.type = 'button';
+          decrease.disabled = item.quantity <= 1;
           decrease.setAttribute(
             'aria-label',
             `Decrease quantity for size ${item.size}`
@@ -1668,9 +1689,12 @@
           decrease.addEventListener('click', () => updateQuantity(index, -1));
 
           const quantity = makeElement('span', '', String(item.quantity));
+          quantity.setAttribute('aria-live', 'polite');
+          quantity.setAttribute('aria-label', 'Quantity');
 
           const increase = makeElement('button', '', '+');
           increase.type = 'button';
+          increase.disabled = item.quantity >= 10;
           increase.setAttribute(
             'aria-label',
             `Increase quantity for size ${item.size}`
@@ -1694,6 +1718,7 @@
             'item-line-total',
             pricePending ? 'TOTAL PENDING' : formatCartMoney(item.price * item.quantity)
           );
+          lineTotal.setAttribute('aria-label', 'Item total');
 
           details.append(code, name, size, unitPrice, bottom, lineTotal);
           article.append(image, details);
